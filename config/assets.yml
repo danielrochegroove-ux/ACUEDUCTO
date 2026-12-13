@@ -1,0 +1,14 @@
+# ACUEDUCTO — universo de precios (Yahoo Finance)
+# simbolo_yahoo = el ticker en Yahoo; columna = nombre interno del CSV.
+
+assets:
+  - ticker: SPY
+    columna: SPY
+  - ticker: QQQ
+    columna: QQQ
+  - ticker: SMH
+    columna: SMH
+  - ticker: BTC-USD
+    columna: BTC
+  - ticker: GLD
+    columna: GLD

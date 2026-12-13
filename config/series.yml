@@ -1,0 +1,126 @@
+# ACUEDUCTO — catálogo de series FRED (fuente oficial, St. Louis Fed)
+# unidades_brutas = como publica FRED. factor_a_millones = conversión opcional
+# que se aplica SOLO al construir el panel (nunca al guardar el dato bruto).
+# lag_dias = días mínimos entre la fecha de observación y la fecha en que el
+# mercado puede conocer el dato (calendario de publicación). Se resta del
+# known_date al buscar el valor: así el panel nunca usa un dato "del futuro".
+
+base_api: https://api.stlouisfed.org/fred/series/observations
+
+series:
+  # ---------- Núcleo EEUU ----------
+  WALCL:
+    nombre: "Balance total de la Reserva Federal"
+    frecuencia: semanal
+    unidades: "millones de USD"
+    lag_dias: 2
+    grupo: nucleo_eeuu
+    eslabon: fuente
+  WRESBAL:
+    nombre: "Reservas bancarias totales"
+    frecuencia: semanal
+    unidades: "millones de USD"
+    lag_dias: 2
+    grupo: nucleo_eeuu
+    eslabon: fuente
+  WTREGEN:
+    nombre: "Cuenta general del Tesoro (TGA)"
+    frecuencia: semanal
+    unidades: "millones de USD"
+    lag_dias: 2
+    grupo: nucleo_eeuu
+    eslabon: fuente
+  RRPONTSYD:
+    nombre: "Reverse Repo de la Fed (drenaje)"
+    frecuencia: diaria
+    unidades: "miles de millones de USD"
+    factor_a_millones: 1000
+    lag_dias: 1
+    grupo: nucleo_eeuu
+    eslabon: fuente
+  DFF:
+    nombre: "Tasa de fondos federales efectiva"
+    frecuencia: diaria
+    unidades: "porcentaje"
+    lag_dias: 0
+    grupo: nucleo_eeuu
+    eslabon: conductos
+  DGS10:
+    nombre: "Tasa del Tesoro a 10 años"
+    frecuencia: diaria
+    unidades: "porcentaje"
+    lag_dias: 0
+    grupo: nucleo_eeuu
+    eslabon: conductos
+  DGS2:
+    nombre: "Tasa del Tesoro a 2 años"
+    frecuencia: diaria
+    unidades: "porcentaje"
+    lag_dias: 0
+    grupo: nucleo_eeuu
+    eslabon: conductos
+  TOTLL:
+    nombre: "Préstamos totales de los bancos (H.8, corte miércoles)"
+    frecuencia: semanal
+    unidades: "miles de millones de USD"
+    factor_a_millones: 1000
+    lag_dias: 2
+    grupo: nucleo_eeuu
+    eslabon: bancos
+  DRTSCILM:
+    nombre: "SLOOS: porcentaje neto de bancos endureciendo crédito"
+    frecuencia: trimestral
+    unidades: "porcentaje neto"
+    lag_dias: 45
+    grupo: nucleo_eeuu
+    eslabon: bancos
+  NFCI:
+    nombre: "Índice de condiciones financieras de Chicago"
+    frecuencia: semanal
+    unidades: "índice"
+    lag_dias: 0
+    grupo: nucleo_eeuu
+    eslabon: mercados
+  VIXCLS:
+    nombre: "VIX de cierre"
+    frecuencia: diaria
+    unidades: "índice"
+    lag_dias: 0
+    grupo: nucleo_eeuu
+    eslabon: mercados
+  BAA10Y:
+    nombre: "Spread de crédito BAA - Tesoro 10 años"
+    frecuencia: diaria
+    unidades: "puntos porcentuales"
+    lag_dias: 0
+    grupo: nucleo_eeuu
+    eslabon: mercados
+  # ---------- Satélite China ----------
+  TRESEGCNM052N:
+    nombre: "Reservas internacionales de China (sin oro)"
+    frecuencia: mensual
+    unidades: "millones de USD"
+    lag_dias: 15
+    grupo: satelite_china
+    eslabon: satelite
+  DEXCHUS:
+    nombre: "Tipo de cambio yuan/dólar"
+    frecuencia: diaria
+    unidades: "yuanes por USD"
+    lag_dias: 1
+    grupo: satelite_china
+    eslabon: satelite
+  QCNCAM770A:
+    nombre: "Crédito total al sector no financiero de China (BIS, % del PIB)"
+    frecuencia: trimestral
+    unidades: "porcentaje del PIB"
+    lag_dias: 25
+    grupo: satelite_china
+    eslabon: satelite
+  QCNR628BIS:
+    nombre: "Precios inmobiliarios reales de China (BIS)"
+    frecuencia: trimestral
+    unidades: "índice 2010=100"
+    lag_dias: 25
+    grupo: satelite_china
+    eslabon: satelite

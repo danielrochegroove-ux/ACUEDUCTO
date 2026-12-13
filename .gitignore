@@ -1,0 +1,11 @@
+# Secretos locales — nunca versionar
+.env
+
+# Cachés y artefactos
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Datos generados (se regeneran con la activación)
+data/processed/
+outputs/
