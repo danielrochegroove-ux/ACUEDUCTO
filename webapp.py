@@ -27,8 +27,6 @@ app = FastAPI(title="ACUEDUCTO")
 _lock = threading.Lock()
 _estado = {"corriendo": False, "ultima": None, "exito": None, "log": ""}
 
-GRACIA_SEGUNDOS = 15 * 60
-
 PASOS = [
     "acueducto.ingest.fred",
     "acueducto.ingest.prices",
@@ -61,12 +59,6 @@ def _token_valido(token: str | None) -> bool:
 def _verificar_token(token: str | None = Query(default=None)) -> None:
     if not _token_valido(token):
         raise HTTPException(status_code=403, detail="token inválido")
-
-
-def _edad_informe_segundos() -> float | None:
-    if not INFORME.exists():
-        return None
-    return time.time() - INFORME.stat().st_mtime
 
 
 def _correr_cadena() -> None:
@@ -139,26 +131,13 @@ def raiz(token: str | None = Query(default=None)) -> HTMLResponse:
             "<p class='muted'>Enlace privado. Usá tu link con token.</p></div>",
             headers=NO_STORE,
         )
-    edad = _edad_informe_segundos()
-    if not INFORME.exists():
-        if not _estado["corriendo"]:
-            threading.Thread(target=_correr_cadena, daemon=True).start()
-        return _pagina_espera(
-            token, "El informe todavía no existe. Generando el primero... tarda unos minutos."
-        )
-    if not _estado["corriendo"] and (edad is None or edad >= GRACIA_SEGUNDOS):
+    if not _estado["corriendo"]:
         threading.Thread(target=_correr_cadena, daemon=True).start()
-
-    contenido = INFORME.read_text(encoding="utf-8")
-    franja = ""
-    if _estado["corriendo"]:
-        franja = (
-            '<div class="franja">Generando el informe nuevo en este momento... '
-            "esta página saltará sola al informe fresco cuando termine.</div>"
-        )
-    script = _script_polling(token) if _estado["corriendo"] else ""
-    contenido = contenido.replace("<main>", f"<main>{franja}") + script
-    return HTMLResponse(contenido, headers=NO_STORE)
+    return _pagina_espera(
+        token,
+        "Generando tu informe nuevo... tarda unos minutos. No cierres esta "
+        "pestaña: se actualiza sola.",
+    )
 
 
 @app.get("/informe")
