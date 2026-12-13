@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -69,7 +70,7 @@ def _correr_cadena() -> None:
         env["PYTHONPATH"] = str(SRC)
         for paso in PASOS:
             resultado = subprocess.run(
-                ["python", "-m", paso],
+                [sys.executable, "-m", paso],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
