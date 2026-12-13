@@ -1,9 +1,9 @@
-"""Web privada de ACUEDUCTO — el informe del viernes + botón de actualizar.
+"""Web privada de ACUEDUCTO — abrir el link = informe nuevo.
 
 Todo queda protegido por el token de la URL (variable ACUEDUCTO_TOKEN en
-Render). La cadena completa corre en segundo plano: FRED -> precios ->
-panel -> diagnóstico -> historia -> prueba de fuego -> informe.
-Sin disco persistente: si el informe no existe o está viejo, se regenera.
+Render). Al abrir el link principal, la web verifica la edad del informe:
+si es viejo, regenera la cadena completa en segundo plano y la página salta
+sola al informe nuevo. Sin caché: cada apertura descarga del servidor.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -26,6 +27,8 @@ app = FastAPI(title="ACUEDUCTO")
 _lock = threading.Lock()
 _estado = {"corriendo": False, "ultima": None, "exito": None, "log": ""}
 
+GRACIA_SEGUNDOS = 15 * 60
+
 PASOS = [
     "acueducto.ingest.fred",
     "acueducto.ingest.prices",
@@ -36,15 +39,17 @@ PASOS = [
     "acueducto.informe",
 ]
 
+NO_STORE = {"Cache-Control": "no-store, no-cache, must-revalidate"}
+
 CSS = (
     ":root{color-scheme:dark}body{background:#070b10;color:#e8eef5;"
     "font-family:Georgia,serif;margin:0;padding:40px 20px;line-height:1.6}"
     ".caja{max-width:640px;margin:0 auto;background:#101820;border:1px solid #253241;"
     "border-radius:12px;padding:28px}h1{font-size:22px;margin:0 0 8px}"
-    ".muted{color:#94a3b8}a{color:#38bdf8}button{background:#38bdf8;color:#06101a;"
-    "border:0;border-radius:8px;padding:12px 22px;font-size:16px;font-weight:700;"
-    "cursor:pointer}pre{background:#081018;border:1px solid #253241;border-radius:8px;"
-    "padding:12px;font-size:12px;white-space:pre-wrap;overflow-x:auto}"
+    ".muted{color:#94a3b8}a{color:#38bdf8}pre{background:#081018;border:1px solid #253241;"
+    "border-radius:8px;padding:12px;font-size:12px;white-space:pre-wrap;overflow-x:auto}"
+    ".franja{background:#1a2a3a;border:1px solid #38bdf8;border-radius:8px;"
+    "padding:10px 14px;margin-bottom:14px;font-family:Inter,sans-serif;font-size:14px}"
 )
 
 
@@ -56,6 +61,12 @@ def _token_valido(token: str | None) -> bool:
 def _verificar_token(token: str | None = Query(default=None)) -> None:
     if not _token_valido(token):
         raise HTTPException(status_code=403, detail="token inválido")
+
+
+def _edad_informe_segundos() -> float | None:
+    if not INFORME.exists():
+        return None
+    return time.time() - INFORME.stat().st_mtime
 
 
 def _correr_cadena() -> None:
@@ -92,31 +103,62 @@ def _correr_cadena() -> None:
         _estado["corriendo"] = False
 
 
+def _script_polling(token: str) -> str:
+    return (
+        "<script>"
+        f"const token='{token}';"
+        "async function poll(){try{const r=await fetch('/estado?token='+token,"
+        "{cache:'no-store'});const e=await r.json();"
+        "if(!e.corriendo&&e.exito===true){location.href='/informe?token='+token;return;}"
+        "}catch(err){}setTimeout(poll,10000);}poll();"
+        "</script>"
+    )
+
+
+def _pagina_espera(token: str, mensaje: str) -> HTMLResponse:
+    return HTMLResponse(
+        "<!doctype html><meta charset='utf-8'><title>ACUEDUCTO — generando</title>"
+        f"<style>{CSS}</style><div class='caja'><h1>ACUEDUCTO</h1>"
+        f"<p>{mensaje}</p>"
+        "<p class='muted'>No cierres esta pestaña: se actualiza sola.</p>"
+        f"<pre id='log'>…</pre></div>{_script_polling(token)}"
+        "<script>async function poll2(){try{const r=await fetch('/estado?token='+token,"
+        "{cache:'no-store'});const e=await r.json();"
+        "if(e.log)document.getElementById('log').textContent=e.log.slice(-2500);"
+        "}catch(err){}setTimeout(poll2,10000);}poll2();</script>",
+        headers=NO_STORE,
+    )
+
+
 @app.get("/")
 def raiz(token: str | None = Query(default=None)) -> HTMLResponse:
     if not _token_valido(token):
         return HTMLResponse(
             "<!doctype html><meta charset='utf-8'><title>ACUEDUCTO</title>"
             f"<style>{CSS}</style><div class='caja'><h1>ACUEDUCTO</h1>"
-            "<p class='muted'>Enlace privado. Usá tu link con token.</p></div>"
+            "<p class='muted'>Enlace privado. Usá tu link con token.</p></div>",
+            headers=NO_STORE,
         )
-    if INFORME.exists():
-        contenido = INFORME.read_text(encoding="utf-8")
-        contenido = contenido.replace(
-            "<main>",
-            "<main><div style='text-align:right;font-family:Inter,sans-serif;"
-            "font-size:12px;color:#94a3b8;margin-bottom:8px'>"
-            f"<a style='color:#38bdf8' href='/actualizar?token={token}'>Actualizar ahora</a>"
-            "</div>",
+    edad = _edad_informe_segundos()
+    if not INFORME.exists():
+        if not _estado["corriendo"]:
+            threading.Thread(target=_correr_cadena, daemon=True).start()
+        return _pagina_espera(
+            token, "El informe todavía no existe. Generando el primero... tarda unos minutos."
         )
-        return HTMLResponse(contenido)
-    return HTMLResponse(
-        "<!doctype html><meta charset='utf-8'><title>ACUEDUCTO</title>"
-        f"<style>{CSS}</style><div class='caja'><h1>ACUEDUCTO</h1>"
-        "<p>El informe todavía no existe en este servidor.</p>"
-        f"<p><a href='/actualizar?token={token}'>Generar el primer informe</a> "
-        "(tarda unos minutos)</p></div>"
-    )
+    if not _estado["corriendo"] and (edad is None or edad >= GRACIA_SEGUNDOS):
+        threading.Thread(target=_correr_cadena, daemon=True).start()
+
+    contenido = INFORME.read_text(encoding="utf-8")
+    franja = ""
+    if _estado["corriendo"]:
+        franja = (
+            '<div class="franja">Generando el informe nuevo en este momento... '
+            "esta página saltará sola al informe fresco cuando termine.</div>"
+        )
+    script = _script_polling(token) if _estado["corriendo"] else ""
+    contenido = contenido.replace("<main>", f"<main>{franja}") + script
+    return HTMLResponse(contenido, headers=NO_STORE)
 
 
 @app.get("/informe")
@@ -124,40 +166,22 @@ def informe(token: str | None = Query(default=None)) -> FileResponse:
     _verificar_token(token)
     if not INFORME.exists():
         raise HTTPException(status_code=404, detail="todavía no hay informe")
-    return FileResponse(INFORME, media_type="text/html")
+    return FileResponse(INFORME, media_type="text/html", headers=NO_STORE)
 
 
 @app.get("/actualizar")
 def actualizar(token: str | None = Query(default=None)) -> HTMLResponse:
     _verificar_token(token)
     if _estado["corriendo"]:
-        mensaje = "La cadena ya está corriendo. Esta página se refresca sola."
-    else:
-        hilo = threading.Thread(target=_correr_cadena, daemon=True)
-        hilo.start()
-        mensaje = "Generando el informe... tarda unos minutos. No cierres esta pestaña."
-    return HTMLResponse(
-        "<!doctype html><meta charset='utf-8'><title>ACUEDUCTO — actualizando</title>"
-        f"<style>{CSS}</style><div class='caja'><h1>ACUEDUCTO</h1>"
-        f"<p>{mensaje}</p>"
-        f"<p class='muted'>Estado: <span id='estado'>corriendo</span></p>"
-        f"<pre id='log'>…</pre></div>"
-        "<script>"
-        f"const token='{token}';"
-        "async function poll(){try{const r=await fetch('/estado?token='+token);"
-        "const e=await r.json();document.getElementById('estado').textContent="
-        "e.corriendo?'corriendo':(e.exito===true?'listo':e.exito===false?'falló':'esperando');"
-        "if(e.log)document.getElementById('log').textContent=e.log.slice(-2500);"
-        "if(!e.corriendo&&e.exito===true){location.href='/informe?token='+token;return;}"
-        "}catch(err){}setTimeout(poll,12000);}poll();"
-        "</script>"
-    )
+        return _pagina_espera(token, "La cadena ya está corriendo. Esta página se refresca sola.")
+    threading.Thread(target=_correr_cadena, daemon=True).start()
+    return _pagina_espera(token, "Generando el informe... tarda unos minutos.")
 
 
 @app.get("/estado")
 def estado(token: str | None = Query(default=None)) -> JSONResponse:
     _verificar_token(token)
-    return JSONResponse(_estado)
+    return JSONResponse(_estado, headers=NO_STORE)
 
 
 if __name__ == "__main__":
