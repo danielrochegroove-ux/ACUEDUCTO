@@ -15,7 +15,7 @@ Core: Estados Unidos. Satélite: China. Hecho para un inversor de largo plazo.
 
 ## Estructura
 
-- `data/raw/` — datos fuente heredados (COT verificado, precios) y descargas limpias (FRED por serie).
+- `data/raw/` — COT de la CFTC (S&P 500 Consolidated), precios y descargas limpias (FRED por serie).
 - `data/processed/` — el panel semanal point-in-time (`weekly_panel.parquet`).
 - `testigos/` — datos viejos contaminados del sistema anterior (PHI/Cazador), solo para verificación cruzada.
 - `archivo/` — documentación histórica del proyecto anterior (auditorías, contratos, READMEs).
@@ -43,7 +43,9 @@ nunca puede usar un dato que el mercado no conocía en esa fecha.
 
 ## Activación semanal
 
-Doble clic en `D:\Desktop\ACTIVAR_ACUEDUCTO.bat`: descarga FRED y precios,
-construye panel, diagnostico, historia, prueba de fuego, semáforo y abre el
-informe. Si una fuente falla, el proceso avisa y no usa datos viejos.
+Doble clic en `D:\Desktop\Accesos ACUEDUCTO\ACTIVAR_ACUEDUCTO.bat`: descarga
+COT de la CFTC, FRED y precios, construye panel, diagnostico, historia, prueba
+de fuego, semáforo y abre el informe. Si una fuente falla, el proceso avisa y
+no usa datos viejos. El COT se publica los viernes 3:30 PM ET: si se activa
+antes de esa hora, el último viernes disponible sigue siendo el anterior.
 Probado de punta a punta en Windows (Python 3.12).

@@ -124,7 +124,12 @@ def panel_calendar(cot: pd.DataFrame, prices: pd.DataFrame) -> pd.DataFrame:
                 "CO_LevFunds_Net": row.get("CO_LevFunds_Net"),
             }
         )
-    panel = pd.DataFrame(records).set_index("known_date").sort_index()
+    if not records:
+        raise RuntimeError("Panel: no hay filas COT para construir el calendario")
+    panel = pd.DataFrame(records)
+    panel = panel.sort_values(["known_date", "observation_date"])
+    panel = panel.drop_duplicates(subset="known_date", keep="last")
+    panel = panel.set_index("known_date").sort_index()
     panel["CO_LevFunds_Net_chg_1w"] = panel["CO_LevFunds_Net"].diff()
     panel["CO_AssetMgr_Net_chg_1w"] = panel["CO_AssetMgr_Net"].diff()
     return panel

@@ -29,6 +29,7 @@ _estado = {"corriendo": False, "ultima": None, "exito": None, "log": ""}
 
 PASOS = [
     "acueducto.ingest.fred",
+    "acueducto.ingest.cot",
     "acueducto.ingest.prices",
     "acueducto.panel",
     "acueducto.diagnostico",

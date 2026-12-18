@@ -1,3 +1,3 @@
-from . import fred, prices
+from . import cot, fred, prices
 
-__all__ = ["fred", "prices"]
+__all__ = ["cot", "fred", "prices"]
