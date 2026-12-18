@@ -1,8 +1,10 @@
 """Semáforo de ACUEDUCTO — la luz de la verdad del sistema.
 
-Regla anti-escondite (la lección de octubre): si CUALQUIER eslabón está en
-estrés/crisis, o en atención/deteriorándose, la luz no puede ser verde. El
-caño roto manda, nunca el promedio.
+Regla anti-escondite (v4): si CUALQUIER eslabón está en atención, estrés o
+crisis, la luz no puede ser verde. El caño roto manda, nunca el promedio.
+Un eslabón deteriorándose que todavía está SANO se avisa como "pieza a
+vigilar", pero no por sí solo apaga la luz. El mínimo calibrado del sistema
+también puede poner la luz amarilla o roja.
 
 Tres colores, cero recomendaciones de compra/venta:
 - VERDE:    las tuberías están sanas.
@@ -14,6 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from . import diagnostico as dx
 from . import historia as hs
 from .paths import ROOT
 
@@ -23,12 +26,7 @@ ESLABONES = ["FUENTE", "CONDUCTOS", "BANCOS", "MERCADOS"]
 
 
 def tendencia_global(d: pd.DataFrame) -> pd.Series:
-    cambio = d["pct_global"] - d["pct_global"].shift(12)
-    return np.select(
-        [cambio <= -0.10, cambio >= 0.10],
-        ["deteriorando", "mejorando"],
-        default="estable",
-    )
+    return dx.tendencia_global(d)
 
 
 def _min_estad(d: pd.DataFrame) -> pd.Series:
@@ -38,7 +36,25 @@ def _min_estad(d: pd.DataFrame) -> pd.Series:
 
 def _luz_pct(d: pd.DataFrame) -> pd.Series:
     minimo = _min_estad(d)
-    return minimo.rolling(260, min_periods=130).rank(pct=True)
+    return minimo.rolling(dx.VENTANA_PERCENTIL, min_periods=dx.MIN_PERCENTIL).rank(pct=True)
+
+
+def texto_de_cambio(luz: str) -> str:
+    if luz == "VERDE":
+        return (
+            "La luz pasaría a amarilla si algún eslabón entra en atención, "
+            "o si el mínimo del sistema se acerca a su zona baja "
+            "(un eslabón deteriorándose que sigue SANO se avisa como pieza a vigilar)."
+        )
+    if luz == "AMARILLA":
+        return (
+            "La luz volvería a verde si ningún eslabón queda en atención y el "
+            "mínimo del sistema sale de su zona baja."
+        )
+    return (
+        "La luz volvería a amarilla si las piezas en estrés bajan a atención y "
+        "el mínimo del sistema sale de su zona baja."
+    )
 
 
 def luz_de(d: pd.DataFrame) -> pd.Series:

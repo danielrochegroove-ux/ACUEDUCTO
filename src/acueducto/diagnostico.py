@@ -25,6 +25,8 @@ PROCESSED_DIR = ROOT / "data" / "processed"
 MIN_SEMANAS_CALIBRACION = 156
 VENTANA_PERCENTIL = 260
 MIN_PERCENTIL = 130
+SEMANAS_TENDENCIA = 12
+UMBRAL_TENDENCIA = 0.10
 
 LINK_ORDEN = ["FUENTE", "CONDUCTOS", "BANCOS", "MERCADOS"]
 
@@ -48,6 +50,8 @@ INDICADORES = {
     "CHINA_yuan": ("CHINA", "alto_malo", "Yuan (26 semanas)"),
     "CHINA_inmob": ("CHINA", "bajo_malo", "Inmobiliario chino (cambio anual)"),
 }
+
+INV_NOMBRES_IND = {nombre: ind for ind, (_link, _pol, nombre) in INDICADORES.items()}
 
 
 def pct_a_estado(pct: float) -> str | float:
@@ -109,13 +113,25 @@ def pct_eslabon(pcts_buenos: pd.DataFrame, eslabon: str) -> pd.Series:
     return minimo.rolling(VENTANA_PERCENTIL, min_periods=MIN_PERCENTIL).rank(pct=True)
 
 
-def tendencia_de_eslabon(pct_peor: pd.Series) -> pd.Series:
-    cambio = pct_peor - pct_peor.shift(12)
-    return np.select(
-        [cambio <= -0.10, cambio >= 0.10],
-        ["deteriorando", "mejorando"],
-        default="estable",
+def clasificar_tendencia(cambio: pd.Series) -> pd.Series:
+    return pd.Series(
+        np.select(
+            [cambio <= -UMBRAL_TENDENCIA, cambio >= UMBRAL_TENDENCIA],
+            ["deteriorando", "mejorando"],
+            default="estable",
+        ),
+        index=cambio.index,
     )
+
+
+def tendencia_de_eslabon(pct_peor: pd.Series) -> pd.Series:
+    cambio = pct_peor - pct_peor.shift(SEMANAS_TENDENCIA)
+    return clasificar_tendencia(cambio)
+
+
+def tendencia_global(diagnostico: pd.DataFrame) -> pd.Series:
+    cambio = diagnostico["pct_global"] - diagnostico["pct_global"].shift(SEMANAS_TENDENCIA)
+    return clasificar_tendencia(cambio)
 
 
 def china_estado_desde_pct(pct: float) -> str | float:
@@ -180,9 +196,61 @@ def calcular_diagnostico(panel: pd.DataFrame) -> pd.DataFrame:
             contador = 1
             anterior = estado
         semanas.append(contador)
-    out["semanas_en_estado"] = semanas
+    out["semanas_global_en_estado"] = semanas
+
+    semanas_debil = []
+    contador = 0
+    anterior = None
+    for fecha in out.index:
+        debil = out.loc[fecha, "eslabon_debil"]
+        if debil is not None and pd.notna(debil) and str(debil) == str(anterior):
+            contador += 1
+        else:
+            contador = 1
+            anterior = debil
+        semanas_debil.append(contador)
+    out["semanas_eslabon_debil"] = semanas_debil
 
     return out
+
+
+def explicar_tendencia_eslabon(
+    diagnostico: pd.DataFrame, indicadores: pd.DataFrame, eslabon: str
+) -> dict:
+    """Hechos verificados detras de la tendencia de un eslabon.
+
+    Compara el viernes actual con 12 semanas antes y deja explicito que pieza
+    era la mas debil en cada extremo (pueden ser distintas) y como se movio
+    cada una. El informe solo redacta a partir de estos hechos.
+    """
+    fecha_hoy = diagnostico.index[-1]
+    pos = diagnostico.index.get_loc(fecha_hoy)
+    if pos < SEMANAS_TENDENCIA:
+        raise RuntimeError(f"{eslabon}: no hay {SEMANAS_TENDENCIA} semanas de historia")
+    fecha_antes = diagnostico.index[pos - SEMANAS_TENDENCIA]
+    peor_hoy = str(diagnostico.loc[fecha_hoy, f"{eslabon}_peor"])
+    peor_antes = str(diagnostico.loc[fecha_antes, f"{eslabon}_peor"])
+    ind_hoy = INV_NOMBRES_IND.get(peor_hoy)
+    ind_antes = INV_NOMBRES_IND.get(peor_antes)
+    if ind_hoy is None or ind_antes is None:
+        raise RuntimeError(f"{eslabon}: pieza mas debil desconocida")
+    return {
+        "eslabon": eslabon,
+        "fecha_hoy": fecha_hoy,
+        "fecha_antes": fecha_antes,
+        "tendencia": str(diagnostico.loc[fecha_hoy, f"{eslabon}_tendencia"]),
+        "salud_hoy": float(diagnostico.loc[fecha_hoy, f"{eslabon}_pct"]),
+        "salud_antes": float(diagnostico.loc[fecha_antes, f"{eslabon}_pct"]),
+        "peor_hoy": peor_hoy,
+        "peor_antes": peor_antes,
+        "ind_hoy": ind_hoy,
+        "ind_antes": ind_antes,
+        "valor_hoy": float(indicadores.loc[fecha_hoy, ind_hoy]),
+        "valor_antes": float(indicadores.loc[fecha_antes, ind_antes]),
+        "pct_hoy": float(diagnostico.loc[fecha_hoy, f"{ind_hoy}_pct"]),
+        "pct_antes": float(diagnostico.loc[fecha_antes, f"{ind_antes}_pct"]),
+        "pct_antes_hoy": float(diagnostico.loc[fecha_hoy, f"{ind_antes}_pct"]),
+    }
 
 
 def write_diagnostico(diagnostico: pd.DataFrame) -> tuple[Path, Path]:
@@ -204,14 +272,15 @@ def resumen_actual(diagnostico: pd.DataFrame) -> str:
         pct = ultimo[f"{eslabon}_pct"]
         tendencia = ultimo[f"{eslabon}_tendencia"]
         lineas.append(
-            f"  {eslabon:<10} {str(estado):<10} ({tendencia}) — por: {peor} [salud {pct:.0%}]"
+            f"  {eslabon:<10} {str(estado):<10} ({tendencia}) — por: {peor} [percentil histórico {pct:.0%}]"
         )
     lineas.append(
         f"  CHINA       {str(ultimo['CHINA_estado']):<10} — por: {ultimo['CHINA_peor']}"
     )
     lineas.append(
-        f"TITULAR: {ultimo['estado_global']} — eslabón más débil: {ultimo['eslabon_debil']} "
-        f"(semana {int(ultimo['semanas_en_estado'])} en este estado)"
+        f"TITULAR: {ultimo['estado_global']} — semana {int(ultimo['semanas_global_en_estado'])} "
+        f"en este estado; eslabón más débil: {ultimo['eslabon_debil']} "
+        f"(semana {int(ultimo['semanas_eslabon_debil'])} así)"
     )
     return "\n".join(lineas)
 

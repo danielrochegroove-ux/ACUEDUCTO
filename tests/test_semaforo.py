@@ -16,6 +16,7 @@ def marco_sintetico() -> pd.DataFrame:
         d[f"{eslabon}_estado"] = "SANO"
         d[f"{eslabon}_tendencia"] = "estable"
         d[f"{eslabon}_pct"] = 0.8
+        d[f"{eslabon}_peor"] = "pieza de prueba"
     return d
 
 
@@ -95,3 +96,18 @@ def test_ficha_de_luz_tiene_las_tres(datos_reales):
     ficha = semaforo.ficha_de_luz(d, panel)
     assert set(ficha["luz"]) == {"VERDE", "AMARILLA", "ROJA"}
     assert (ficha["n_episodios"] > 0).all()
+
+
+def test_deterioro_sin_atencion_sigue_verde_y_se_avisa():
+    d = marco_sintetico()
+    d.loc[d.index[-1], "CONDUCTOS_tendencia"] = "deteriorando"
+    assert semaforo.luz_de(d).iloc[-1] == "VERDE"
+    motivo = semaforo.motivo_de(d)
+    assert any(
+        "CONDUCTOS" in item and "deteriorándose" in item
+        for item in motivo["amarillos"]
+    )
+    texto = semaforo.texto_de_cambio("VERDE")
+    assert "atención" in texto
+    assert "pieza a vigilar" in texto
+    assert "tendencia se deteriora" not in texto

@@ -110,3 +110,37 @@ def test_escritura_del_informe(tmp_path, monkeypatch):
     contenido = path.read_text(encoding="utf-8")
     assert "<!doctype html>" in contenido
     assert "ACUEDUCTO" in contenido
+
+
+def test_cronica_separa_semana_global_de_eslabon(html_texto):
+    diagnostico, *_ = informe.load_informacion()
+    ultimo = diagnostico.iloc[-1]
+    texto = " ".join(_texto_plano(html_texto).split())
+    assert (
+        f"semana {int(ultimo['semanas_global_en_estado'])} consecutiva en este estado"
+        in texto
+    )
+    assert f"semana {int(ultimo['semanas_eslabon_debil'])} así" in texto
+
+
+def test_expediente_mercados_btc_sale_de_historia_condicional(html_texto):
+    _diag, _panel, historia, _prueba, _sit = informe.load_informacion()
+    fila = historia[
+        (historia["sujeto"] == "MERCADOS")
+        & (historia["estado"] == "ESTRES")
+        & (historia["activo"] == "BTC")
+        & (historia["horizonte"] == "60d")
+    ].iloc[0]
+    texto = " ".join(_texto_plano(html_texto).split())
+    esperado = (
+        f"Bitcoin cayó en {fila['pct_negativos']:.0%} de "
+        f"{int(fila['n_episodios'])} episodios "
+        f"(mediana {fila['mediana']:+.1%})"
+    )
+    assert esperado in texto
+
+
+def test_informe_usa_percentil_historico_y_explica_el_umbral(html_texto):
+    texto = " ".join(_texto_plano(html_texto).split())
+    assert "percentil histórico" in texto
+    assert "desde 40 se considera zona sana" in texto

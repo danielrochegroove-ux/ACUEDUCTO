@@ -180,57 +180,71 @@ def frase_percentil(pct: float) -> str:
         return "en zona de estrés histórico"
     if pct < 0.40:
         return "en zona de atención histórica"
-    return "en zona sana de su historia"
+    return "en zona sana de su historia (desde 40 se considera sana)"
 
 
 def tendencia_global(d: pd.DataFrame) -> str:
-    cambio = d["pct_global"].iloc[-1] - d["pct_global"].iloc[-13]
-    if cambio <= -0.10:
-        return "deteriorando"
-    if cambio >= 0.10:
-        return "mejorando"
-    return "estable"
-
-
-def _hecho_12s(indicadores: pd.DataFrame, ind: str, etiqueta: str) -> str:
-    actual = indicadores[ind].iloc[-1]
-    anterior = indicadores[ind].iloc[-13]
-    return (
-        f"<strong>{html.escape(etiqueta)}</strong>: {_formato(ind, anterior)} "
-        f"→ {_formato(ind, actual)} (hace 12 semanas vs hoy)"
-    )
-
-
-INV_NOMBRES = {nombre: ind for ind, (_link, _pol, nombre) in dx.INDICADORES.items()}
+    return str(dx.tendencia_global(d).iloc[-1])
 
 
 def causa_tendencia(d: pd.DataFrame, indicadores: pd.DataFrame, eslabon: str) -> str:
-    ultimo = d.iloc[-1]
-    tendencia = str(ultimo[f"{eslabon}_tendencia"])
-    peor = str(ultimo[f"{eslabon}_peor"])
-    salud_hoy = float(ultimo[f"{eslabon}_pct"])
-    salud_antes = float(d[f"{eslabon}_pct"].iloc[-13])
-    ind = INV_NOMBRES.get(peor)
-    if ind is None or ind not in indicadores.columns:
-        causa = f"La pieza más débil es {html.escape(peor)}."
+    hechos = dx.explicar_tendencia_eslabon(d, indicadores, eslabon)
+    tendencia = hechos["tendencia"]
+    salud_hoy = hechos["salud_hoy"]
+    salud_antes = hechos["salud_antes"]
+
+    if hechos["ind_hoy"] == hechos["ind_antes"]:
+        causa = (
+            f"<strong>{html.escape(hechos['peor_hoy'])}</strong>: "
+            f"{_formato(hechos['ind_antes'], hechos['valor_antes'])} → "
+            f"{_formato(hechos['ind_hoy'], hechos['valor_hoy'])} "
+            f"(hace 12 semanas vs hoy)"
+        )
+        delta_pct = hechos["pct_hoy"] - hechos["pct_antes"]
+        if tendencia == "deteriorando" and delta_pct < 0:
+            efecto = (
+                f"Es la pieza más débil del eslabón y empeoró: el percentil histórico "
+                f"del eslabón bajó de {salud_antes:.0%} a {salud_hoy:.0%}."
+            )
+        elif tendencia == "mejorando" and delta_pct > 0:
+            efecto = (
+                f"Es la pieza más débil del eslabón y mejoró: el percentil histórico "
+                f"del eslabón subió de {salud_antes:.0%} a {salud_hoy:.0%}."
+            )
+        else:
+            efecto = (
+                f"El percentil histórico del eslabón pasó de {salud_antes:.0%} "
+                f"a {salud_hoy:.0%}."
+            )
     else:
-        causa = _hecho_12s(indicadores, ind, peor) + "."
-    if tendencia == "deteriorando":
-        efecto = (
-            f"Como es la pieza más débil del eslabón, su empeoramiento "
-            f"arrastró la salud de {salud_antes:.0%} a {salud_hoy:.0%}."
+        causa = (
+            f"Hace 12 semanas la pieza más débil era "
+            f"<strong>{html.escape(hechos['peor_antes'])}</strong> "
+            f"({_formato(hechos['ind_antes'], hechos['valor_antes'])}; "
+            f"percentil {hechos['pct_antes']:.0%}); hoy es "
+            f"<strong>{html.escape(hechos['peor_hoy'])}</strong> "
+            f"({_formato(hechos['ind_hoy'], hechos['valor_hoy'])}; "
+            f"percentil {hechos['pct_hoy']:.0%})"
         )
-    elif tendencia == "mejorando":
+        cambio_antes = hechos["pct_antes_hoy"] - hechos["pct_antes"]
+        if cambio_antes >= 0.10:
+            causa += (
+                f". La que mandaba antes subió su percentil de "
+                f"{hechos['pct_antes']:.0%} a {hechos['pct_antes_hoy']:.0%}"
+            )
+        elif cambio_antes <= -0.10:
+            causa += (
+                f". La que mandaba antes bajó su percentil de "
+                f"{hechos['pct_antes']:.0%} a {hechos['pct_antes_hoy']:.0%}"
+            )
         efecto = (
-            f"Como es la pieza más débil del eslabón, su mejoría levantó "
-            f"la salud de {salud_antes:.0%} a {salud_hoy:.0%}."
+            f"El percentil histórico del eslabón pasó de {salud_antes:.0%} "
+            f"a {salud_hoy:.0%}."
         )
-    else:
-        efecto = (
-            f"Como apenas se movió, la salud del eslabón quedó en ~{salud_hoy:.0%} "
-            f"(hace 12 semanas: {salud_antes:.0%})."
-        )
-    return f"<p class=\"porque\"><strong>¿Por qué {html.escape(tendencia)}?</strong> {causa} {efecto}</p>"
+    return (
+        f"<p class=\"porque\"><strong>¿Por qué {html.escape(tendencia)}?</strong> "
+        f"{causa}. {efecto}</p>"
+    )
 
 
 def cronica(d: pd.DataFrame, panel: pd.DataFrame, indicadores: pd.DataFrame) -> str:
@@ -238,15 +252,17 @@ def cronica(d: pd.DataFrame, panel: pd.DataFrame, indicadores: pd.DataFrame) -> 
     fecha = d.index[-1].date()
     estado = str(ultimo["estado_global"])
     debil = str(ultimo["eslabon_debil"])
-    semanas = int(ultimo["semanas_en_estado"])
+    semanas_global = int(ultimo["semanas_global_en_estado"])
+    semanas_debil = int(ultimo["semanas_eslabon_debil"])
     tend = tendencia_global(d)
 
     parrafos = []
 
     parrafos.append(
-        f"Hoy {fecha}, la tubería se lee <strong>{html.escape(estado)}</strong>, con "
-        f"{html.escape(NOMBRE_LARGO[debil])} como eslabón más débil (semana {semanas} "
-        f"así). La tendencia general es <strong>{html.escape(tend)}</strong>."
+        f"Hoy {fecha}, la tubería se lee <strong>{html.escape(estado)}</strong> "
+        f"(semana {semanas_global} consecutiva en este estado). El eslabón más débil "
+        f"hoy es {html.escape(NOMBRE_LARGO[debil])} (semana {semanas_debil} así). "
+        f"La tendencia general es <strong>{html.escape(tend)}</strong>."
     )
 
     tension = []
@@ -299,7 +315,7 @@ def cronica(d: pd.DataFrame, panel: pd.DataFrame, indicadores: pd.DataFrame) -> 
         peores.sort(key=lambda item: item[2])
         eslabon, nombre, fecha_peor, estado_peor = peores[-1]
         parrafos.append(
-            f"Para ubicarte en el mapa: el momento más duro reciente fue "
+            f"Para ubicarte en el mapa: el último episodio en estrés fue "
             f"{html.escape(nombre)} en {fecha_peor} ({html.escape(estado_peor)}), "
             f"justo en la ola que viviste entre octubre y noviembre. Hoy ese "
             f"eslabón está {html.escape(str(ultimo[f'{eslabon}_estado']))}."
@@ -372,7 +388,7 @@ def realidad_eslabon(
         + causa_tendencia(d, indicadores, eslabon) +
         f'<div class="eslabon-hechos">{"".join(f"<p>{hecho}</p>" for hecho in hechos)}</div>'
         f'<div class="eslabon-pie">El punto más débil hoy: {html.escape(peor)} '
-        f'(salud {salud:.0%} — {frase_percentil(salud)}).</div></div>'
+        f'(percentil histórico {salud:.0%} — {frase_percentil(salud)}).</div></div>'
     )
 
 
@@ -426,7 +442,10 @@ def fila_de_prueba(prueba: pd.DataFrame, alarma: str, activo: str, horizonte: st
 
 
 def expediente(
-    d: pd.DataFrame, prueba: pd.DataFrame, situaciones: pd.DataFrame
+    d: pd.DataFrame,
+    historia: pd.DataFrame,
+    prueba: pd.DataFrame,
+    situaciones: pd.DataFrame,
 ) -> str:
     ultimo = d.iloc[-1]
     filas = []
@@ -440,13 +459,19 @@ def expediente(
             f"<strong>Conclusión honesta: el sistema NO predice caídas del mercado "
             f"ancho, y no pretende hacerlo.</strong></li>"
         )
-    mercados_btc = fila_de_prueba(prueba, "ALARMA_ESTRES", "BTC", "60d")
-    if mercados_btc is not None:
+    mercados_btc = historia[
+        (historia["sujeto"] == "MERCADOS")
+        & (historia["estado"] == "ESTRES")
+        & (historia["activo"] == "BTC")
+        & (historia["horizonte"] == "60d")
+    ]
+    if not mercados_btc.empty:
+        fila = mercados_btc.iloc[0]
         filas.append(
-            f"<li>Lo que SÍ se repitió: con el eslabón MERCADOS en estrés, "
-            f"<strong>Bitcoin</strong> cayó en {mercados_btc['pct_negativos']:.0%} de los "
-            f"episodios (mediana {mercados_btc['mediana']:+.1%}). El activo más sensible "
-            f"responde al estrés de las tuberías.</li>"
+            f"<li>Lo que SÍ se repitió: con el eslabón <strong>MERCADOS</strong> en estrés, "
+            f"<strong>Bitcoin</strong> cayó en {fila['pct_negativos']:.0%} de "
+            f"{int(fila['n_episodios'])} episodios (mediana {fila['mediana']:+.1%}). "
+            f"El activo más sensible responde al estrés de las tuberías.</li>"
         )
     estado_actual = str(ultimo["estado_global"])
     tend_actual = tendencia_global(d)
@@ -532,12 +557,7 @@ def camino_logico(d: pd.DataFrame, panel: pd.DataFrame) -> str:
         mirar = "Mirar la próxima semana: " + "; ".join(vigilancia) + "."
     else:
         mirar = "Nada urgente que mirar: todas las piezas están estables."
-    if luz == "VERDE":
-        cambio = "La luz pasaría a amarilla si algún eslabón entra en atención o su tendencia se deteriora."
-    elif luz == "AMARILLA":
-        cambio = "La luz volvería verde si las piezas en atención se estabilizan y dejan de deteriorarse."
-    else:
-        cambio = "La luz volvería amarilla si las piezas en estrés dejan de deteriorarse."
+    cambio = semaforo.texto_de_cambio(luz)
     return (
         '<div class="panel seccion"><h2>El camino lógico</h2>'
         f'<p>La luz de hoy es <strong>{html.escape(luz.lower())}</strong>: {html.escape(historico)}.</p>'
@@ -629,14 +649,14 @@ def vista_tecnica(d: pd.DataFrame, panel: pd.DataFrame) -> str:
     lineas = [
         "VISTA TÉCNICA ACUEDUCTO",
         f"Fecha: {d.index[-1].date()}",
-        f"Estado global: {ultimo['estado_global']} (percentil {float(ultimo['pct_global']):.0%})",
+        f"Estado global: {ultimo['estado_global']} (percentil histórico {float(ultimo['pct_global']):.0%})",
         f"Eslabón débil: {ultimo['eslabon_debil']}",
     ]
     for eslabon, nombre, _sub in PASOS_TUBERIA[:4]:
         lineas.append(
             f"{nombre}: {ultimo[f'{eslabon}_estado']} "
-            f"(salud {float(ultimo[f'{eslabon}_pct']):.0%}, {ultimo[f'{eslabon}_tendencia']}) "
-            f"por: {ultimo[f'{eslabon}_peor']}"
+            f"(percentil histórico {float(ultimo[f'{eslabon}_pct']):.0%}, "
+            f"{ultimo[f'{eslabon}_tendencia']}) por: {ultimo[f'{eslabon}_peor']}"
         )
     lineas.append(f"China: {ultimo['CHINA_estado']} por {ultimo['CHINA_peor']}")
     lineas.append("")
@@ -645,10 +665,10 @@ def vista_tecnica(d: pd.DataFrame, panel: pd.DataFrame) -> str:
         lineas.append(f"{columna}: {_formato(columna, fila_panel.get(columna))}")
     lineas.append("")
     lineas.append(
-        "Método: estados por percentil de la propia historia de cada eslabón "
-        "(ventana 5 años, mínimo 2.5). El peor indicador del eslabón manda. "
-        "La prueba de fuego (outputs/prueba_de_fuego.md) muestra aciertos y "
-        "fracasos sin retoques."
+        "Método: cada indicador se mide por su percentil dentro de su propia historia; "
+        "el peor indicador del eslabón manda y cada eslabón se expresa como percentil "
+        "histórico sobre sus últimos 5 años (mínimo 2.5; desde 40 se considera zona sana). "
+        "La prueba de fuego (outputs/prueba_de_fuego.md) muestra aciertos y fracasos sin retoques."
     )
     return f"<details><summary>Vista técnica (para auditoría)</summary><pre>{html.escape(chr(10).join(lineas))}</pre></details>"
 
@@ -656,7 +676,7 @@ def vista_tecnica(d: pd.DataFrame, panel: pd.DataFrame) -> str:
 def construir_informe() -> str:
     from .panel import load_prices
 
-    diagnostico, panel, _historia, prueba, situaciones = load_informacion()
+    diagnostico, panel, historia, prueba, situaciones = load_informacion()
     indicadores = dx.build_indicadores(panel)
     precios = load_prices()
     fecha = diagnostico.index[-1].date()
@@ -720,12 +740,13 @@ pre {{ background:#081018; border:1px solid var(--line); border-radius:8px; padd
 <main>
 <h1>ACUEDUCTO</h1>
 <div class="fecha">Informe del viernes — {fecha}</div>
+<p class="aviso">Cómo leer los números: el «percentil histórico» indica la posición de cada eslabón dentro de sus últimos 5 años; desde 40 se considera zona sana.</p>
 {html.unescape(bloque_semaforo(diagnostico))}
 <div class="panel seccion"><h2>La crónica de hoy</h2>{html.unescape(cronica(diagnostico, panel, indicadores))}</div>
 {html.unescape(tuberia(diagnostico, precios))}
 <div class="panel seccion"><h2>La realidad de cada eslabón</h2>{html.unescape(celdas_realidad)}</div>
 {html.unescape(refuerzo_conceptos(diagnostico))}
-{html.unescape(expediente(diagnostico, prueba, situaciones))}
+{html.unescape(expediente(diagnostico, historia, prueba, situaciones))}
 {html.unescape(camino_logico(diagnostico, panel))}
 {html.unescape(vista_tecnica(diagnostico, panel))}
 </main>

@@ -11,7 +11,6 @@ import os
 import subprocess
 import sys
 import threading
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -26,17 +25,6 @@ app = FastAPI(title="ACUEDUCTO")
 
 _lock = threading.Lock()
 _estado = {"corriendo": False, "ultima": None, "exito": None, "log": ""}
-
-PASOS = [
-    "acueducto.ingest.fred",
-    "acueducto.ingest.cot",
-    "acueducto.ingest.prices",
-    "acueducto.panel",
-    "acueducto.diagnostico",
-    "acueducto.historia",
-    "acueducto.prueba",
-    "acueducto.informe",
-]
 
 NO_STORE = {"Cache-Control": "no-store, no-cache, must-revalidate"}
 
@@ -72,24 +60,19 @@ def _correr_cadena() -> None:
     try:
         env = dict(os.environ)
         env["PYTHONPATH"] = str(SRC)
-        for paso in PASOS:
-            resultado = subprocess.run(
-                [sys.executable, "-m", paso],
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-                timeout=1800,
-                env=env,
-            )
-            cola = ((resultado.stdout or "") + (resultado.stderr or ""))[-2500:]
-            _estado["log"] += f"[{paso}] salida={resultado.returncode}\n{cola}\n"
-            if resultado.returncode != 0:
-                _estado["exito"] = False
-                break
-        else:
-            _estado["exito"] = True
+        resultado = subprocess.run(
+            [sys.executable, "-m", "acueducto.activar"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=1800,
+            env=env,
+        )
+        salida = (resultado.stdout or "") + (resultado.stderr or "")
+        _estado["log"] = salida[-5000:]
+        _estado["exito"] = resultado.returncode == 0
     except Exception as exc:
-        _estado["log"] += f"ERROR INESPERADO: {exc}\n"
+        _estado["log"] = f"ERROR INESPERADO: {exc}\n"
         _estado["exito"] = False
     finally:
         _estado["ultima"] = datetime.now(timezone.utc).isoformat()

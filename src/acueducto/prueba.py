@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import diagnostico as dx
 from . import historia as hs
 from .paths import ROOT
 
@@ -38,12 +39,7 @@ ESTADOS_ALARMA = {"ATENCION", "ESTRES", "CRISIS"}
 
 
 def tendencia_global(diagnostico: pd.DataFrame) -> pd.Series:
-    cambio = diagnostico["pct_global"] - diagnostico["pct_global"].shift(12)
-    return np.select(
-        [cambio <= -0.10, cambio >= 0.10],
-        ["deteriorando", "mejorando"],
-        default="estable",
-    )
+    return dx.tendencia_global(diagnostico)
 
 
 def marco_de_alarmas(diagnostico: pd.DataFrame) -> pd.DataFrame:
