@@ -1,3 +1,1 @@
-from . import cot, fred, prices
-
-__all__ = ["cot", "fred", "prices"]
+"""Descargas limpias: FRED, CFTC (COT) y precios."""

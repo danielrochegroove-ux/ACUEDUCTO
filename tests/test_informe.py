@@ -144,3 +144,21 @@ def test_informe_usa_percentil_historico_y_explica_el_umbral(html_texto):
     texto = " ".join(_texto_plano(html_texto).split())
     assert "percentil histórico" in texto
     assert "desde 40 se considera zona sana" in texto
+
+
+def test_eslabon_distingue_percentil_historico_y_percentil_propio(html_texto):
+    texto = " ".join(_texto_plano(html_texto).split())
+    assert "El eslabón queda en percentil histórico" in texto
+    assert "percentil propio" in texto
+    assert "Su pieza más débil hoy es" in texto
+
+
+def test_china_muestra_el_numero_del_credito(html_texto):
+    texto = " ".join(_texto_plano(html_texto).split())
+    assert "crédito chino, cambio anual:" in texto
+
+
+def test_vista_tecnica_dice_la_fecha_del_cot(html_texto):
+    texto = " ".join(_texto_plano(html_texto).split())
+    assert "COT observado:" in texto
+    assert "3:30 PM ET" in texto

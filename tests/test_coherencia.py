@@ -42,7 +42,7 @@ def test_causa_tendencia_cuando_cambia_la_pieza_mas_debil_no_inventa_mejoria():
     assert "Posicionamiento institucional" in texto
     assert "Volatilidad (VIX)" in texto
     assert "20.4" in texto
-    assert "percentil 27%" in texto
+    assert "percentil propio 27%" in texto
     assert "de 8% a 96%" in texto
     assert "de 44% a 82%" in texto
     assert "su mejoría" not in texto

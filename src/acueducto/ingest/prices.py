@@ -89,7 +89,8 @@ def refresh_prices() -> tuple[pd.DataFrame, list[str]]:
         for column, series in nuevas.items():
             frame[column] = series
 
-    frame = frame.sort_index()
+    columnas = [asset["columna"] for asset in assets if asset["columna"] in frame.columns]
+    frame = frame[columnas].sort_index()
     if not frame.index.is_monotonic_increasing or frame.index.has_duplicates:
         raise RuntimeError("indice de precios invalido tras la descarga")
     frame.index.name = "date"

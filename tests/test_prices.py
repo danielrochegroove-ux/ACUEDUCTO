@@ -123,3 +123,17 @@ def test_descarga_vacia_lanza_error(monkeypatch):
     monkeypatch.setattr(prices.requests, "get", lambda *a, **k: FakeResponse())
     with pytest.raises(RuntimeError, match="sin precios"):
         prices.download_yahoo("BTC-USD")
+
+
+def test_descarta_columnas_viejas_no_configuradas(monkeypatch, tmp_path):
+    monkeypatch.setattr(prices, "PRICES_PATH", tmp_path / "daily_prices.csv")
+    fecha = pd.Timestamp("2024-01-02")
+    viejo = pd.DataFrame({"SPY": [100.0], "VIEJO": [1.0]}, index=[fecha])
+    viejo.to_csv(tmp_path / "daily_prices.csv", index_label="date")
+    serie = pd.Series([101.0], index=[fecha], name="SPY")
+    monkeypatch.setattr(prices, "load_assets", lambda: [{"ticker": "SPY", "columna": "SPY"}])
+    monkeypatch.setattr(prices, "download_yahoo", lambda symbol: serie)
+    frame, failures = prices.refresh_prices()
+    assert failures == []
+    assert list(frame.columns) == ["SPY"]
+    assert "VIEJO" not in frame.columns

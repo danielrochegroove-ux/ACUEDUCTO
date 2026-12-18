@@ -14,7 +14,6 @@ import html
 import unicodedata
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from . import diagnostico as dx
@@ -180,7 +179,7 @@ def frase_percentil(pct: float) -> str:
         return "en zona de estrés histórico"
     if pct < 0.40:
         return "en zona de atención histórica"
-    return "en zona sana de su historia (desde 40 se considera sana)"
+    return "en zona sana de su historia"
 
 
 def tendencia_global(d: pd.DataFrame) -> str:
@@ -221,20 +220,20 @@ def causa_tendencia(d: pd.DataFrame, indicadores: pd.DataFrame, eslabon: str) ->
             f"Hace 12 semanas la pieza más débil era "
             f"<strong>{html.escape(hechos['peor_antes'])}</strong> "
             f"({_formato(hechos['ind_antes'], hechos['valor_antes'])}; "
-            f"percentil {hechos['pct_antes']:.0%}); hoy es "
+            f"percentil propio {hechos['pct_antes']:.0%}); hoy es "
             f"<strong>{html.escape(hechos['peor_hoy'])}</strong> "
             f"({_formato(hechos['ind_hoy'], hechos['valor_hoy'])}; "
-            f"percentil {hechos['pct_hoy']:.0%})"
+            f"percentil propio {hechos['pct_hoy']:.0%})"
         )
         cambio_antes = hechos["pct_antes_hoy"] - hechos["pct_antes"]
         if cambio_antes >= 0.10:
             causa += (
-                f". La que mandaba antes subió su percentil de "
+                f". La que mandaba antes subió su percentil propio de "
                 f"{hechos['pct_antes']:.0%} a {hechos['pct_antes_hoy']:.0%}"
             )
         elif cambio_antes <= -0.10:
             causa += (
-                f". La que mandaba antes bajó su percentil de "
+                f". La que mandaba antes bajó su percentil propio de "
                 f"{hechos['pct_antes']:.0%} a {hechos['pct_antes_hoy']:.0%}"
             )
         efecto = (
@@ -299,9 +298,11 @@ def cronica(d: pd.DataFrame, panel: pd.DataFrame, indicadores: pd.DataFrame) -> 
             f"chino es el primer susurro del apetito global."
         )
     elif china_estado == "VIENTO_FAVOR":
+        credito_china = _formato("CHINA_credito", indicadores["CHINA_credito"].iloc[-1])
         parrafos.append(
-            f"China acompaña con viento a favor (crédito estable y reservas sin "
-            f"presión): sin fricción lateral esta semana."
+            f"China acompaña con viento a favor (crédito chino, cambio anual: "
+            f"{html.escape(credito_china)}; reservas sin presión): sin fricción "
+            f"lateral esta semana."
         )
 
     recientes = d.loc[d.index >= d.index[-1] - pd.Timedelta(weeks=16)]
@@ -380,6 +381,9 @@ def realidad_eslabon(
         )
     peor = str(ultimo[f"{eslabon}_peor"])
     salud = float(ultimo[f"{eslabon}_pct"])
+    ind_peor = dx.INV_NOMBRES_IND.get(peor)
+    pct_propio = float(ultimo[f"{ind_peor}_pct"]) if ind_peor else float("nan")
+    pct_propio_txt = f"{pct_propio:.0%}" if pd.notna(pct_propio) else "s/d"
     return (
         f'<div class="eslabon" style="border-color:{color}">'
         f'<div class="eslabon-cab"><span class="eslabon-nombre">{html.escape(eslabon.title())}</span>'
@@ -387,8 +391,9 @@ def realidad_eslabon(
         f'<span class="eslabon-tend">tendencia: {html.escape(tendencia)}</span></div>'
         + causa_tendencia(d, indicadores, eslabon) +
         f'<div class="eslabon-hechos">{"".join(f"<p>{hecho}</p>" for hecho in hechos)}</div>'
-        f'<div class="eslabon-pie">El punto más débil hoy: {html.escape(peor)} '
-        f'(percentil histórico {salud:.0%} — {frase_percentil(salud)}).</div></div>'
+        f'<div class="eslabon-pie">El eslabón queda en percentil histórico {salud:.0%} — '
+        f'{frase_percentil(salud)}. Su pieza más débil hoy es {html.escape(peor)} '
+        f'(percentil propio {pct_propio_txt}).</div></div>'
     )
 
 
@@ -646,9 +651,12 @@ def tuberia(d: pd.DataFrame, precios: pd.DataFrame) -> str:
 def vista_tecnica(d: pd.DataFrame, panel: pd.DataFrame) -> str:
     ultimo = d.iloc[-1]
     fila_panel = panel.iloc[-1]
+    observacion = fila_panel.get("observation_date")
+    cot_fecha = pd.Timestamp(observacion).date() if pd.notna(observacion) else "s/d"
     lineas = [
         "VISTA TÉCNICA ACUEDUCTO",
         f"Fecha: {d.index[-1].date()}",
+        f"COT observado: {cot_fecha} (se publica los viernes 3:30 PM ET)",
         f"Estado global: {ultimo['estado_global']} (percentil histórico {float(ultimo['pct_global']):.0%})",
         f"Eslabón débil: {ultimo['eslabon_debil']}",
     ]

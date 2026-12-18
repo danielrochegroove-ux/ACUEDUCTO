@@ -19,9 +19,11 @@ Core: Estados Unidos. Satélite: China. Hecho para un inversor de largo plazo.
   tendencias y explicaciones verificadas), `semaforo.py` (la luz y su regla), `historia.py`,
   `prueba.py`, `informe.py` (solo presenta hechos, no calcula), `activar.py` (orquestador único).
 - `src/acueducto/ingest/` — descargas limpias: `fred.py`, `cot.py` (CFTC), `prices.py`.
-- `data/raw/` — COT de la CFTC (S&P 500 Consolidated), precios y descargas limpias (FRED por serie).
+- `data/raw/` — COT de la CFTC (S&P 500 Consolidated), precios de los activos configurados
+  (`config/assets.yml`) y descargas limpias (FRED por serie).
 - `data/processed/` — panel semanal point-in-time, diagnóstico, historia, prueba y ficha del semáforo.
-- `testigos/` — datos viejos del sistema anterior, solo para verificación cruzada.
+- `testigos/` — panel viejo (`weekly_panel.parquet`) usado solo para verificación cruzada; el resto
+  del material PHI/Cazador quedó en `archivo/testigos_phi/`.
 - `archivo/` — documentación histórica del proyecto anterior (auditorías, contratos, READMEs).
 - `outputs/` — informes y reportes de cobertura/verificación.
 
@@ -36,9 +38,11 @@ nunca puede usar un dato que el mercado no conocía en esa fecha.
 
 ## Cómo se leen los números (reglas únicas)
 
-- Cada indicador se mide por su percentil dentro de su propia historia. El peor indicador del
-  eslabón manda. El eslabón se expresa como **percentil histórico** sobre sus últimos 5 años
-  (mínimo 2.5 años; desde 40 se considera zona sana).
+- Cada indicador tiene su **percentil propio** (su posición dentro de su propia historia). El peor
+  indicador del eslabón manda. El eslabón se resume en el **percentil histórico del eslabón**: ese
+  peor indicador ranqueado contra los últimos 5 años (mínimo 2.5 años; desde 40 se considera zona
+  sana). No confundir las dos escalas: por ejemplo, VIX puede tener percentil propio bajo y el
+  eslabón MERCADOS percentil histórico alto.
 - La tendencia compara el percentil del eslabón contra hace 12 semanas (umbral ±0.10).
   La explicación nombra la pieza más débil de **hoy** y la de **hace 12 semanas** (si cambió,
   se dicen las dos) y solo afirma mejoría/empeoramiento si el indicador se movió en ese sentido.
